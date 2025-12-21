@@ -32,7 +32,7 @@ export default class SetName extends Component {
 					next_turn_ply: true,
 					game_play: true,
 					game_stat: 'Start game',
-					time_left: 3
+					time_left: 10
 				}
 
 				this.gameTimer = null
