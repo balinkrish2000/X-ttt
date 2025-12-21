@@ -26,12 +26,16 @@ export default class SetName extends Component {
 		]
 
 
-		if (this.props.game_type != 'live')
-			this.state = {
-				cell_vals: {},
-				next_turn_ply: true,
-				game_play: true,
-				game_stat: 'Start game'
+		if (this.props.game_type != 'live') {
+				this.state = {
+					cell_vals: {},
+					next_turn_ply: true,
+					game_play: true,
+					game_stat: 'Start game',
+					time_left: 3
+				}
+
+				this.gameTimer = null
 			}
 		else {
 			this.sock_start()
@@ -50,6 +54,9 @@ export default class SetName extends Component {
 	componentDidMount () {
     	TweenMax.from('#game_stat', 1, {display: 'none', opacity: 0, scaleX:0, scaleY:0, ease: Power4.easeIn})
     	TweenMax.from('#game_board', 1, {display: 'none', opacity: 0, x:-200, y:-200, scaleX:0, scaleY:0, ease: Power4.easeIn})
+		// if (this.props.game_type !== 'live') {
+		// 	this.startGameTimer()
+		// }
 	}
 
 //	------------------------	------------------------	------------------------
@@ -89,6 +96,7 @@ export default class SetName extends Component {
 
 	componentWillUnmount () {
 
+		this.clearGameTimer()
 		this.socket && this.socket.disconnect();
 	}
 
@@ -116,10 +124,13 @@ export default class SetName extends Component {
 
 				<div id="game_stat">
 					<div id="game_stat_msg">{this.state.game_stat}</div>
+					<div id="game_timer">Time Left: {this.state.time_left} secs</div>
 					{this.state.game_play && <div id="game_turn_msg">{this.state.next_turn_ply ? 'Your turn' : 'Opponent turn'}</div>}
 				</div>
 
-				<div id="game_board">
+				<div id="game_board"
+					style={{ pointerEvents: this.state.game_play ? 'auto' : 'none' }}
+				>
 					<table>
 					<tbody>
 						<tr>
@@ -153,8 +164,13 @@ export default class SetName extends Component {
 	click_cell (e) {
 		// console.log(e.currentTarget.id.substr(11))
 		// console.log(e.currentTarget)
+		if (!this.state.game_play) {
+			e.preventDefault()
+			e.stopPropagation()
+			return
+		}
 
-		if (!this.state.next_turn_ply || !this.state.game_play) return
+		if (!this.state.next_turn_ply) return
 
 		const cell_id = e.currentTarget.id.substr(11)
 		if (this.state.cell_vals[cell_id]) return
@@ -168,11 +184,57 @@ export default class SetName extends Component {
 //	------------------------	------------------------	------------------------
 //	------------------------	------------------------	------------------------
 
+	startGameTimer () {
+		this.clearGameTimer()
+
+		this.gameTimer = setInterval(() => {
+			this.setState(prev => {
+				if(prev.time_left <= 1) {
+					return { time_left: 0 }
+				}
+
+				return { time_left: prev.time_left - 1}
+			},
+			() => {
+				if (this.state.time_left === 0 && this.state.game_play) {
+					this.handleTimeUp()
+				}
+			}
+		)
+		}, 1000)
+	}
+
+//	------------------------	------------------------	------------------------
+//	------------------------	------------------------	------------------------
+
+	handleTimeUp() {
+		this.clearGameTimer()
+		this.setState({
+			game_stat: 'Draw (Time Up)',
+			game_play: false,
+			next_turn_ply: false
+		})
+
+		this.socket && this.socket.disconnect()
+	}
+//	------------------------	------------------------	------------------------
+//	------------------------	------------------------	------------------------
+
+	clearGameTimer() {
+		if (this.gameTimer) {
+			clearInterval(this.gameTimer)
+			this.gameTimer = null
+		}
+	}
+
+//	------------------------	------------------------	------------------------
+//	------------------------	------------------------	------------------------
+
 	turn_ply_comp (cell_id) {
 
 		let { cell_vals } = this.state
 
-		cell_vals[cell_id] = 'x'
+		// cell_vals[cell_id] = 'x'
 
 		TweenMax.from(this.refs[cell_id], 0.7, {opacity: 0, scaleX:0, scaleY:0, ease: Power4.easeOut})
 
@@ -184,7 +246,13 @@ export default class SetName extends Component {
 
 		// setTimeout(this.turn_comp.bind(this), rand_to_fro(500, 1000));
 
-		this.state.cell_vals = cell_vals
+		this.startGameTimer()
+		this.setState(prev => {
+			const cell_vals = Object.assign({}, prev.cell_vals)
+			cell_vals[cell_id] = 'x'
+			return { cell_vals }
+		})
+		// this.state.cell_vals = cell_vals
 
 		this.check_turn()
 	}
@@ -212,7 +280,12 @@ export default class SetName extends Component {
 		// 	next_turn_ply: true
 		// })
 
-		this.state.cell_vals = cell_vals
+		this.setState(prev => {
+			const cell_vals =  Object.assign({}, prev.cell_vals)
+			cell_vals[c] = 'o'
+			return { cell_vals }
+		})
+		// this.state.cell_vals = cell_vals
 
 		this.check_turn()
 	}
@@ -280,7 +353,8 @@ export default class SetName extends Component {
 		let fin = true
 
 		if (this.props.game_type!='live')
-			this.state.game_stat = 'Play'
+			this.setState({ game_stat: 'Play' })
+			// this.state.game_stat = 'Play'
 
 
 		for (let i=0; !win && i<this.win_sets.length; i++) {
@@ -309,6 +383,8 @@ export default class SetName extends Component {
 				game_play: false
 			})
 
+			this.clearGameTimer()
+
 			this.socket && this.socket.disconnect();
 
 		} else if (fin) {
@@ -318,14 +394,19 @@ export default class SetName extends Component {
 				game_play: false
 			})
 
+			this.clearGameTimer()
+
 			this.socket && this.socket.disconnect();
 
 		} else {
-			this.props.game_type!='live' && this.state.next_turn_ply && setTimeout(this.turn_comp.bind(this), rand_to_fro(500, 1000));
-
-			this.setState({
-				next_turn_ply: !this.state.next_turn_ply
-			})
+			if (this.state.time_left === 0) {
+				this.handleTimeUp()
+			} else {
+				this.props.game_type!='live' && this.state.next_turn_ply && setTimeout(this.turn_comp.bind(this), rand_to_fro(500, 1000));
+				this.setState({
+					next_turn_ply: !this.state.next_turn_ply
+				})
+			}
 		}
 		
 	}
@@ -333,6 +414,7 @@ export default class SetName extends Component {
 //	------------------------	------------------------	------------------------
 
 	end_game () {
+		this.clearGameTimer()
 		this.socket && this.socket.disconnect();
 
 		this.props.onEndGame()
